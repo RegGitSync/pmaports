@@ -2,7 +2,7 @@
 maintainer="Robert Eckelmann <longnoserob@postmarketos.org>"
 pkgname=linux-postmarketos-grate
 pkgver=7.3.1
-pkgrel=0
+pkgrel=1
 _commit="eab1ff1e1eefc77e0adb3384f45dc3aadd9f5714"
 pkgdesc="Linux kernel with experimental patches for Tegra"
 url="https://codeberg.org/libre-tegra/linux"
@@ -74,5 +74,5 @@ package() {
 
 sha512sums="
 dc186ac92e0c0285fda36cf0e508d09c9683c57238ded3668b355129a1c72ddc59bd72ee93c7fbdac0d472516b1d4903357c04ed2fa43f7b6695d70274deb579  linux-postmarketos-grate-stable.tar.gz
-9dc7eb8f12974ebf9a432212bc90bf87949650f9f3043d5ff3070b8317d7f393b02faa2399a6c8b84bf3fd030f4467f199ab9688c136108f371e293013e2a8bb  config-postmarketos-grate.armv7
+7cda7c2caeea2b7d8d61b006ad8c261ff7d250fbd0c8db3c50e52fe91318afac125d477868bda103ed20fcaaa26444877f18bbcde421d9767f21a09431af81e1  config-postmarketos-grate.armv7
 "

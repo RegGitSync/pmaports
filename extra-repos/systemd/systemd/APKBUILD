@@ -14,10 +14,10 @@
 
 maintainer="Clayton Craft <craftyguy@postmarketos.org>"
 pkgname=systemd
-pkgver=262.2
+pkgver=263_rc1
 _pkgver="${pkgver/_/-}"
 # pkgrel must match systemd-stage0!
-pkgrel=3
+pkgrel=0
 pkgdesc="System and service manager"
 url="https://github.com/systemd/systemd"
 # armhf: no linux-stable
@@ -32,12 +32,9 @@ case "$CARCH" in
 	ppc64le|s390x) _bootloader="disabled" ;;
 esac
 
-triggers="$pkgname.trigger=/usr/lib/systemd/catalog:\
-/usr/lib/udev/hwdb.d:\
-/usr/lib/binfmt.d:\
+triggers="$pkgname.trigger=/usr/lib/binfmt.d:\
 /usr/lib/sysusers.d:\
 /usr/lib/tmpfiles.d:\
-/usr/lib/udev/rules.d:\
 /usr/lib/sysctl.d:\
 /usr/lib/systemd/system:\
 /usr/lib/systemd/user:\
@@ -56,12 +53,10 @@ makedepends="
 	bpftool
 	bzip2-dev
 	clang
-	cmake
 	coreutils
 	cryptsetup-dev
 	curl-dev
 	dbus-dev
-	elfutils
 	gperf
 	grep
 	kmod-dev
@@ -74,7 +69,6 @@ makedepends="
 	libpwquality-dev
 	libqrencode-dev
 	libseccomp-dev
-	libselinux-dev
 	libucontext-dev
 	libxkbcommon-dev
 	linux-headers
@@ -89,7 +83,6 @@ makedepends="
 	py3-elftools
 	py3-jinja2
 	py3-lxml
-	python3-dev
 	tpm2-tss-dev
 	tpm2-tss-esys
 	tpm2-tss-mu
@@ -127,6 +120,7 @@ depends="
 	libblkid
 	libbpf
 	libbz2
+	libcurl
 	libdw
 	libelf
 	libfdisk
@@ -184,11 +178,13 @@ subpackages="
 	$pkgname-logind-zsh-completion:logind_zcomp:noarch
 	$pkgname-logind-bash-completion:logind_bcomp:noarch
 
+	$pkgname-journal-remote:journal_remote
 	$pkgname-journald
 	$pkgname-journald-zsh-completion:journald_zcomp:noarch
 	$pkgname-journald-bash-completion:journald_bcomp:noarch
 
 	$pkgname-libs
+	$pkgname-shared
 
 	$pkgname-bash-completion
 	$pkgname-zsh-completion
@@ -218,8 +214,7 @@ fi
 source="
 	$pkgname-$pkgver.tar.gz::https://github.com/systemd/systemd/archive/refs/tags/v$_pkgver.tar.gz
 	wired.network
-	0001-Disable-test-bus-watch-bind.patch
-	0002-Disable-test-fs-util.patch
+	0001-test-mount-util-tolerate-ESTALE-from-path_is_network.patch
 	"
 builddir=${_upstream_srcdir:-"$srcdir/$pkgname-$_pkgver"}
 _meson_builddir=${_meson_builddir:-build}
@@ -354,21 +349,27 @@ package() {
 }
 
 udevd() {
+	# systemd-udevd is a dependency of the systemd package
 	pkgdesc="systemd udev"
-	# is a dependency of systemd
+	triggers="$pkgname-udevd.trigger=/usr/lib/udev/hwdb.d:/usr/lib/udev/rules.d"
 
 	# Some lib dependencies can't be automatically detected because they are
 	# dlopened and must be explicitly listed
-	depends="kmod-libs"
+	depends="kmod-libs libblkid"
 
 	# eudev-libs: pulled in by eudev-dev makedepend and added by abuild from the
 	# .so file
 	provides="udev=$pkgver-r$pkgrel eudev-libs=$pkgver-r$pkgrel"
 
+	amove usr/bin/systemd-hwdb
 	amove usr/bin/udevadm
 	amove usr/lib/libudev*
+	amove usr/lib/systemd/network/*.link
+	amove usr/lib/systemd/system/initrd-udevadm-cleanup-db.service
 	amove usr/lib/systemd/system/sockets.target.wants/systemd-udev*
+	amove usr/lib/systemd/system/sysinit.target.wants/systemd-hwdb-update.service
 	amove usr/lib/systemd/system/sysinit.target.wants/systemd-udev*
+	amove usr/lib/systemd/system/systemd-hwdb-update.service
 	amove usr/lib/systemd/system/systemd-udev*
 	amove usr/lib/systemd/systemd-udevd
 	amove usr/lib/udev
@@ -391,8 +392,8 @@ timesyncd() {
 	depends="$pkgname=$pkgver-r$pkgrel"
 
 	amove usr/lib/systemd/ntp-units.d/80-systemd-timesync.list
-	amove usr/lib/systemd/systemd-timesyncd
 	amove usr/lib/systemd/system/systemd-timesyncd.service
+	amove usr/lib/systemd/systemd-timesyncd
 	amove usr/lib/sysusers.d/systemd-timesync.conf
 	amove usr/share/dbus-1/system-services/org.freedesktop.timesync1.service
 	amove usr/share/dbus-1/system.d/org.freedesktop.timesync1.conf
@@ -412,22 +413,17 @@ networkd() {
 	depends="$pkgname=$pkgver-r$pkgrel"
 
 	amove usr/bin/networkctl
-	amove usr/share/polkit-1/rules.d/systemd-networkd.rules
-	amove usr/lib/systemd/systemd-networkd
-	amove usr/lib/systemd/systemd-networkd-wait-online
-	amove usr/lib/systemd/network
-	amove usr/lib/systemd/system/systemd-networkd.service
-	amove usr/lib/systemd/system/systemd-networkd.socket
-	amove usr/lib/systemd/system/systemd-networkd-wait-online.service
+	amove usr/lib/systemd/network/*.network
+	amove usr/lib/systemd/network/*.network.example
+	amove usr/lib/systemd/system/systemd-network*
+	amove usr/lib/systemd/systemd-network*
 	amove usr/lib/sysusers.d/systemd-network.conf
 	amove usr/lib/tmpfiles.d/systemd-network.conf
-	amove usr/share/dbus-1/interfaces/org.freedesktop.network1.DHCPServer.xml
-	amove usr/share/dbus-1/interfaces/org.freedesktop.network1.Link.xml
-	amove usr/share/dbus-1/interfaces/org.freedesktop.network1.Manager.xml
-	amove usr/share/dbus-1/interfaces/org.freedesktop.network1.Network.xml
+	amove usr/share/dbus-1/interfaces/org.freedesktop.network1.*.xml
 	amove usr/share/dbus-1/system-services/org.freedesktop.network1.service
 	amove usr/share/dbus-1/system.d/org.freedesktop.network1.conf
 	amove usr/share/polkit-1/actions/org.freedesktop.network1.policy
+	amove usr/share/polkit-1/rules.d/systemd-networkd.rules
 
 	install -D -m0644 "$srcdir/wired.network" "$subpkgdir/usr/lib/systemd/network/80-wired.network"
 }
@@ -442,15 +438,18 @@ networkd_zcomp() {
 
 resolved() {
 	pkgdesc="systemd Network Name Resolution"
-	depends="$pkgname=$pkgver-r$pkgrel"
 	replaces="resolvconf"
 	provides="resolvconf"
+	depends="
+		$pkgname=$pkgver-r$pkgrel
+		libssl3
+		"
 
-	amove usr/bin/resolvectl
 	amove usr/bin/resolvconf
+	amove usr/bin/resolvectl
 	amove usr/bin/systemd-resolve
 	amove usr/lib/systemd/resolv.conf
-	amove usr/lib/systemd/system/systemd-resolved.service
+	amove usr/lib/systemd/system/systemd-resolved*
 	amove usr/lib/systemd/systemd-resolved
 	amove usr/lib/sysusers.d/systemd-resolve.conf
 	amove usr/lib/tmpfiles.d/systemd-resolve.conf
@@ -481,16 +480,17 @@ logind() {
 	provider_priority=100
 
 	amove usr/bin/loginctl
-	amove usr/lib/systemd/systemd-logind
-	amove usr/lib/systemd/system/systemd-logind-varlink.socket
-	amove usr/lib/systemd/system/systemd-logind.service
-
+	amove usr/bin/systemd-inhibit
 	amove usr/lib/systemd/system/dbus-org.freedesktop.login1.service
+	amove usr/lib/systemd/system/multi-user.target.wants/systemd-logind*
+	amove usr/lib/systemd/system/sockets.target.wants/systemd-logind*
+	amove usr/lib/systemd/system/systemd-logind*
+	amove usr/lib/systemd/systemd-logind
 	amove usr/share/dbus-1/interfaces/org.freedesktop.login1.*.xml
 	amove usr/share/dbus-1/system-services/org.freedesktop.login1.service
 	amove usr/share/dbus-1/system.d/org.freedesktop.login1.conf
-
 	amove usr/share/polkit-1/actions/org.freedesktop.login1.policy
+	amove usr/share/polkit-1/rules.d/10-systemd-logind-root-ignore-inhibitors.rules.example
 }
 
 logind_bcomp() {
@@ -499,15 +499,45 @@ logind_bcomp() {
 
 logind_zcomp() {
 	_default_zshcomp _loginctl
+	_default_zshcomp _systemd-inhibit
+}
+
+journal_remote() {
+	pkgdesc="Send and receive systemd journal messages over the network"
+	depends="$pkgname=$pkgver-r$pkgrel libmicrohttpd"
+
+	amove usr/lib/systemd/system/systemd-journal-gatewayd*
+	amove usr/lib/systemd/system/systemd-journal-remote*
+	amove usr/lib/systemd/system/systemd-journal-upload*
+	amove usr/lib/systemd/systemd-journal-gatewayd
+	amove usr/lib/systemd/systemd-journal-remote
+	amove usr/lib/systemd/systemd-journal-upload
+	amove usr/lib/sysusers.d/systemd-remote.conf
+	amove usr/share/systemd/gatewayd/browse.html
 }
 
 journald() {
 	pkgdesc="systemd Journal"
+	triggers="$pkgname-journald.trigger=/usr/lib/systemd/catalog"
 
 	amove usr/bin/journalctl
-	amove usr/lib/systemd/system/sockets.target.wants/systemd-journal*
-	amove usr/lib/systemd/system/systemd-journal*
-	amove usr/lib/systemd/systemd-journal*
+	amove usr/bin/systemd-cat
+	amove usr/lib/systemd/catalog
+	amove usr/lib/systemd/system/initrd.target.wants/systemd-bsod.service
+	amove usr/lib/systemd/system/sockets.target.wants/systemd-journalctl*
+	amove usr/lib/systemd/system/sockets.target.wants/systemd-journald*
+	amove usr/lib/systemd/system/sysinit.target.wants/systemd-journal-catalog-update.service
+	amove usr/lib/systemd/system/sysinit.target.wants/systemd-journal-flush.service
+	amove usr/lib/systemd/system/sysinit.target.wants/systemd-journald.service
+	amove usr/lib/systemd/system/systemd-bsod.service
+	amove usr/lib/systemd/system/systemd-journal-catalog-update.service
+	amove usr/lib/systemd/system/systemd-journal-flush.service
+	amove usr/lib/systemd/system/systemd-journalctl*
+	amove usr/lib/systemd/system/systemd-journald*
+	amove usr/lib/systemd/systemd-bsod
+	amove usr/lib/systemd/systemd-journald
+	amove usr/lib/systemd/user/sockets.target.wants/systemd-journalctl*
+	amove usr/lib/systemd/user/systemd-journalctl*
 	amove usr/lib/sysusers.d/systemd-journal.conf
 	amove usr/lib/tmpfiles.d/journal-nocow.conf
 	amove var/log/journal
@@ -515,6 +545,7 @@ journald() {
 
 journald_bcomp() {
 	_default_bashcomp journalctl
+	_default_bashcomp systemd-cat
 }
 
 journald_zcomp() {
@@ -530,6 +561,7 @@ tests() {
 x11() {
 	pkgdesc="systemd x11"
 	install_if="$pkgname=$pkgver-r$pkgrel xorg-server-common"
+	depends=""
 
 	amove usr/lib/tmpfiles.d/x11.conf
 }
@@ -546,12 +578,20 @@ libs() {
 	default_libs
 }
 
+shared() {
+	pkgdesc="systemd shared libraries"
+	depends=""
+
+	amove usr/lib/systemd/libsystemd-shared-*.so
+}
+
 boot() {
 	# Currently, this is only used in the upstream systemd CI with mkosi.
 
 	pkgdesc="systemd's EFI boot manager"
 	provides="efistub"
 	provider_priority=200
+	depends=""
 
 	amove usr/lib/systemd/boot/efi
 }
@@ -573,6 +613,7 @@ ukify() {
 
 	amove usr/bin/ukify
 	amove usr/lib/kernel/install.d/60-ukify.install
+	amove usr/lib/kernel/uki.conf
 	amove usr/lib/systemd/boot/hwids
 	amove usr/lib/systemd/ukify
 }
@@ -619,8 +660,7 @@ _resolve_packages() {
 
 
 sha512sums="
-111da2e78c999f299c40532a69d5ea7aa564e9f761e889d781777c90f771770767ba5625b79d7b4ae179830b191cae2f80dca85799dd5ad973144e82d0b3735d  systemd-262.2.tar.gz
+a48a6ca1e4d0dabb5eba2aa58ed1e544d0a20eafbcc44ec40522fdb00f1a3f8cbac246c2df04e96cb860818a06e8d246bac25f05a044cac101a86954356707a8  systemd-263_rc1.tar.gz
 81c897fed8a3fbfb67ec591b2398a5d65e4af1b3ef379376c157c98d71f085b707f8ebc896d5571a94f99f8fc84fd6b43e3b879ca9b0d57fc6c4596034c7a777  wired.network
-171defd623699a232155632c5430c63cf0af9db75b86c2478ad346b10f252797439fef52bdb7b112252de1b21d9ad9fae71282d217be420ba643455a6c4a1216  0001-Disable-test-bus-watch-bind.patch
-b9cad4e021f1596827fa5a45010ce27d4217a7df40681c79fa6febf438e29f1073fc3fea370ba9a22ad9721a72eb8f2945c1efedea3a8796b5756cd8c58cef1e  0002-Disable-test-fs-util.patch
+22518d7760d20fbd59fb009403a596b81e87d054f6856617e5a2f3ebf07c92e2ee8e783a82193591bb55038c4903334a9d98a69c3a23b8ce1700513636ee8a6d  0001-test-mount-util-tolerate-ESTALE-from-path_is_network.patch
 "

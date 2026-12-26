@@ -5,7 +5,7 @@ pkgname=systemd-stage0
 pkgver=263
 _pkgver="${pkgver/_/-}"
 # pkgrel must match systemd!
-pkgrel=0
+pkgrel=1
 pkgdesc="Minimal systemd bootstrap package"
 url="https://github.com/systemd/systemd"
 # armhf: pmb#2618
@@ -60,7 +60,6 @@ build() {
 		-Dmode=release \
 		-Dlibc=musl \
 		\
-		-Dkmod-path=/bin/kmod \
 		-Dsulogin-path=/sbin/sulogin \
 		\
 		-Dwheel-group=true \

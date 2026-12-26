@@ -17,7 +17,7 @@ pkgname=systemd
 pkgver=263
 _pkgver="${pkgver/_/-}"
 # pkgrel must match systemd-stage0!
-pkgrel=0
+pkgrel=1
 pkgdesc="System and service manager"
 url="https://github.com/systemd/systemd"
 # armhf: no linux-stable
@@ -251,15 +251,9 @@ build() {
 		-Dlibc=musl \
 		-Dmode=release \
 		\
-		-Dquotaon-path=/usr/sbin/quotaon \
-		-Dquotacheck-path=/usr/sbin/quotacheck \
-		-Dkmod-path=/bin/kmod \
-		-Dkexec-path=/usr/sbin/kexec \
 		-Dsulogin-path=/sbin/sulogin \
 		-Dmount-path=/bin/mount \
 		-Dumount-path=/bin/umount \
-		-Dloadkeys-path=/usr/bin/loadkeys \
-		-Dsetfont-path=/usr/sbin/setfont \
 		-Dnologin-path=/sbin/nologin \
 		\
 		-Dldconfig=false \

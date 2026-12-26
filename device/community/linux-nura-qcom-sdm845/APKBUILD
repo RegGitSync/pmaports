@@ -1,0 +1,106 @@
+# Co-Maintainer: Aster Boese <asterboese@mailbox.org>
+# Stable Linux kernel with patches for SDM845 devices
+# Kernel config based on: arch/arm64/configs/defconfig and sdm845.config
+maintainer="Robert Eckelmann (@longnoserob) <longnoserob@nura.eco>"
+pkgname=linux-nura-qcom-sdm845
+pkgver=7.3.7
+pkgrel=0
+_tag="sdm845-${pkgver/_/-}-r0"
+pkgdesc="Mainline Kernel fork for SDM845 devices"
+arch="aarch64"
+url="https://gitlab.com/sdm845-mainline/linux"
+license="GPL-2.0-only"
+makedepends="
+	bison
+	clang
+	elfutils-dev
+	findutils
+	flex
+	linux-headers
+	lld
+	llvm
+	openssl-dev
+	pahole
+	perl
+	postmarketos-installkernel
+	python3
+	rust
+	rust-bindgen
+	rust-src
+	rustfmt
+	zstd
+	"
+provides="linux-postmarketos-qcom-sdm845=$pkgver-r$pkgrel"
+source="linux-$_tag.tar.bz2::https://gitlab.com/sdm845-mainline/linux/-/archive/$_tag/linux-$_tag.tar.bz2
+	config-${pkgname#linux-}.$arch
+	"
+builddir="$srcdir/linux-$_tag"
+options="
+	!check
+	!strip
+	!tracedeps
+	pmb:cross-native
+	pmb:kconfigcheck-community
+	pmb:kconfigcheck-lockdown
+	pmb:kconfigcheck-selinux
+	"
+
+_carch="arm64"
+
+# Used internally by pmbootstrap. Don't touch.
+# TODO: Remove once minimum default pmbootstrap version supports
+# kernel packages without '_flavor' and '_config'.
+_config="config-${pkgname#linux-}.$arch"
+_flavor="${pkgname#linux-}"
+
+prepare() {
+	default_prepare
+	cp "$srcdir"/config-"${pkgname#linux-}"."$arch" .config
+}
+
+build() {
+	unset LDFLAGS
+	make ARCH="$_carch" LLVM=1 \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1 ))"-nura
+}
+
+package() {
+	mkdir -p "$pkgdir"/boot
+
+	if [ -e "$builddir"/arch/"$_carch"/boot/vmlinuz.efi ]; then
+		# ZBOOT EFI decompressor for EFI booting
+		install -Dm644 "$builddir"/arch/"$_carch"/boot/vmlinuz.efi \
+			"$pkgdir"/boot/linux.efi
+
+		# Old GZIP'd kernel image for boot.img compatibility
+		install -Dm644 "$builddir"/arch/"$_carch"/boot/vmlinuz \
+			"$pkgdir"/boot/vmlinuz
+	else
+		echo "WARNING: CONFIG_ZBOOT not enabled!"
+		install -Dm644 "$builddir"/arch/"$_carch"/boot/Image.gz \
+			"$pkgdir"/boot/vmlinuz
+	fi
+
+	make modules_install dtbs_install \
+		ARCH="$_carch" \
+		LLVM=1 \
+		INSTALL_MOD_STRIP=1 \
+		INSTALL_PATH="$pkgdir"/boot \
+		INSTALL_MOD_PATH="$pkgdir"/usr \
+		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs-tmp
+
+	# Only install required dtbs
+	mkdir -p "$pkgdir"/boot/dtbs/qcom
+	cp -r "$pkgdir"/boot/dtbs-tmp/qcom/sdm8* "$pkgdir"/boot/dtbs/qcom
+	rm -rf "$pkgdir"/boot/dtbs-tmp
+
+	rm "$pkgdir"/usr/lib/modules/*/build
+
+	install -Dm644 "$builddir"/include/config/kernel.release \
+		-t "$pkgdir"/usr/share/kernel/"${pkgname#linux-}"/
+}
+
+sha512sums="
+abc1718edcc5d2f29f648128dffa11c2444244a02cd377329afc4f152ec45b2ffa1b7870a062ef891f580c740a2938e395e09235109aa177fdf60bef8da12adf  linux-sdm845-7.3.7-r0.tar.bz2
+af730c79a5b9abf8dda3ce45361bd8eb87bc214dde377b4ce52714c2e12fa0ad1e4567f8ce3dddad42e63452b968890ba02bf8ff364e8d5c9cab3b1f0fec52da  config-nura-qcom-sdm845.aarch64
+"
